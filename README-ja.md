@@ -15,8 +15,10 @@
 各グループに半減期（日数）を設定できます。古いコンテンツは指数関数的な減衰式に基づいて、徐々に関連性が低下します。
 
 ```
-decay = 0.5 ^ (経過日数 / 半減期日数)
+decay = 下限 + (1 - 下限) * 0.5 ^ (経過日数 / 半減期日数)
 ```
+
+「下限」は設定の **減衰の下限**（0〜1、既定 0）で、減衰の最小値です。0 のときは通常の半減期の減衰になります。
 
 ### ベクトル検索連携（オプション）
 
@@ -32,6 +34,10 @@ decay = 0.5 ^ (経過日数 / 半減期日数)
 
 - `@@reranker-search?SearchableText=keyword` — キーワードのみのリランキング（スコア詳細付き）
 - `@@hybrid-search?SearchableText=keyword` — ハイブリッド検索（キーワード＋ベクトル、全スコア内訳付き）
+
+### ハイブリッド検索のパッケージ向けのリランキングコア
+
+独自のハイブリッド検索（キーワード＋ベクトル）を行うパッケージは、結果を融合した後に `c2.search.reranker.core` を呼べます。デフォルト検索と同じグループ・同じ式・同じ減衰の下限を使います。既定では無効です（`lance_rerank_enabled`）。公開 API、呼び出し側との約束、ブラウザレイヤーを入れないプロファイル（`c2.search.reranker:without-layer`）は [docs/docs/reference/hybrid-search-hook.md](docs/docs/reference/hybrid-search-hook.md) にあります。
 
 ### REST API サマリーシリアライザー
 

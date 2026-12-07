@@ -1,0 +1,174 @@
+---
+myst:
+  html_meta:
+    "description": "The reranking core for hybrid search hosts: formula, settings and contract"
+    "property=og:description": "The reranking core for hybrid search hosts"
+    "property=og:title": "Reranking core for hybrid search hosts"
+    "keywords": "Plone, c2.search.reranker, hybrid search, RRF, rerank"
+---
+
+# Reranking core for hybrid search hosts
+
+A *search host* is a package that runs a hybrid search (keyword and vector) and
+fuses the two ranked lists with Reciprocal Rank Fusion (RRF). A host can call
+this package's *core* after the fusion: it gives each hit a new score from its
+content type and its modification date, with the type groups this package
+already uses for Plone's default search, and returns the parts of that score for
+explain output.
+
+## Formula
+
+Both paths, Plone's default search (`reranker_enabled`) and the host hook
+(`lance_rerank_enabled`), compute the same formula with `core.recency`:
+
+```
+score   = base_score × boost(type) × recency
+recency = floor + (1 − floor) × 0.5 ^ (age_days / halflife(type))
+```
+
+- `boost` and `halflife` come from the four type groups. A type in no group gets
+  boost 1.0 and a half-life of 60 days (`DEFAULT_RULE`), as in the default
+  search. A boost or half-life of 0 stored by an older release reads as those
+  defaults too.
+- `floor` is `decay_floor`. At 0 (the default) `recency` is the plain half-life
+  decay, so the default search gives exactly the results it gave before; 1 turns
+  the date off.
+- The date is the modification date. Without one, `recency` is 1.
+- The default search counts the age in fractional days from now. The hook counts
+  whole UTC days to `today` (a future date counts as 0), so the order of one
+  response does not change with the time of day (rule 7). For dates at midnight
+  UTC both give the same score.
+
+## Settings
+
+| Record | Type, default | Meaning |
+|---|---|---|
+| `lance_rerank_enabled` | Bool, `False` | Turns the host hook on. Separate from `reranker_enabled`. |
+| `decay_floor` | Float 0–1, `0.0` | `floor` above, for both paths |
+
+Turning the hook on changes the host's order at once: every result decays by
+its age, including types in no group (half-life 60 days). Set `decay_floor` and
+the half-lives of the groups before turning it on.
+
+While `lance_rerank_enabled` is off, `lance_settings` reads no other record and
+returns the defaults (disabled). A site whose registry does not have the record
+yet (the upgrade step has not run) reads as disabled too. With the hook on,
+`lance_settings` raises `InvalidSettings` for a value that is not usable: a
+floor outside 0–1, or a boost or half-life that is not a finite number above 0
+(integers too large for a float count as not finite). The default search ignores
+an unusable stored floor and uses 0.
+
+## Public API
+
+Import everything from one module, `c2.search.reranker.core` (see its
+`__all__`).
+
+| Name | What it is |
+|---|---|
+| `CORE_API_VERSION` | An integer, now `1`. Raised when a public name or signature changes incompatibly. A caller that does not know the version should not rerank. |
+| `Candidate` | One hit: `id`, `parent_uid`, `portal_type`, `modified`, `base_score`, `base_rank`, `channel` |
+| `Reranked` | One result: `id`, `score`, `details` |
+| `Settings`, `TypeRule`, `DEFAULT_RULE` | The values the core uses |
+| `Session(settings, today)` | One response's settings and day. Checks the settings once, when it is made. `session.rerank(candidates, *, channel)` scores one unit; results come back in input order. |
+| `rerank(candidates, *, settings, today)` | The same for a single unit, with the channel read from the candidates |
+| `rerank_unit(candidates, *, settings, today, rerank=None, reraise=())` | `rerank` plus the result check and the fallback to the base order (rule 5). Returns a `Unit` (`status`, `results` in host order, `reason`). The candidates are copied once to a tuple; the callback gets that tuple, and the check and the fallback use the same copy. |
+| `check_result(candidates, results)` | The result check (same ids, once each, finite scores, details as a mapping) |
+| `ordered(results)` | The host's order: `(-score, id)` |
+| `recency(age_days, halflife, floor)` | The date multiplier, shared with the default search |
+| `explain_item(candidate, result, *, rank)` | One explain item |
+| `utc_today()` | Today as a UTC calendar day |
+| `DETAIL_KEYS`, `CHANNELS` | Names and values of the contract |
+| `InvalidSettings`, `InvalidCandidates`, `NonFiniteScore`, `ResultError` | Errors |
+| `lance_settings(registry=None)` | Builds `Settings` from the registry (Plone side) |
+| `plone_date(value)` | A catalog date as a UTC day; `None` for Plone's "not set" dates (Plone side) |
+| `RERAISE` | The errors that must be raised, not swallowed: the database conflict error (Plone side) |
+
+The file `core.py` imports only the standard library. Importing it as
+`c2.search.reranker.core` also runs the package's `__init__`, which imports
+`zope.i18nmessageid`; neither needs Plone or a search host. The three Plone-side
+names are loaded when first used. A host loads its glue only when the core
+exists, with a ZCML condition on the module:
+
+```xml
+<include
+    package=".reranker_glue"
+    zcml:condition="installed c2.search.reranker.core"
+    />
+```
+
+`Candidate.modified` is a `date`; a `datetime` is rounded to its UTC day, and
+one without a time zone counts as UTC. `channel` is `"content"`, `"image"` or
+`None` (the channel of the call); it names the unit and does not change the
+score. `Reranked.details` has the keys in `DETAIL_KEYS` (`portal_type`, `boost`,
+`date`, `age_days`, `halflife`, `floor`, `recency`). The values are strings,
+numbers or `None`, so `json.dumps` takes them as they are; they are read-only.
+
+## One session per response
+
+```python
+from c2.search.reranker import core
+
+try:
+    settings = core.lance_settings()
+    session = core.Session(settings, core.utc_today()) if settings.enabled else None
+except core.RERAISE:
+    raise  # the database conflict error: let the request be retried
+except Exception:
+    session = None  # no reranking in this response; report it (rule 5)
+
+if session is not None:
+    for block in blocks:
+        try:
+            results = session.rerank(block.candidates, channel="content")
+        except core.RERAISE:
+            raise
+        except Exception:
+            ...  # only this unit goes back to its base order; report it (rule 5)
+```
+
+- Making the session checks the settings once; invalid settings raise
+  `InvalidSettings` there, and a `today` that is not a date raises `TypeError`.
+  Errors in `RERAISE` are raised again. Treat every other `Exception` from
+  reading the settings or making the session the same way: do not rerank
+  anything in that response.
+- `session.rerank` takes any iterable of candidates and raises
+  `InvalidCandidates` or `NonFiniteScore` for that unit alone.
+  `rerank_unit(..., reraise=core.RERAISE)` handles one unit this way.
+- The session holds no other state: units do not affect each other.
+
+## Contract for hosts
+
+| # | Rule |
+|---|---|
+| 1 | The host passes only hits that passed authorization. The input ids do not repeat, and the result has the same ids, once each (`check_result`). |
+| 2 | The host sorts by `(-score, id)` (`ordered`). |
+| 3 | The host sorts by the core's `score` within a unit. The score it shows to users keeps the host's own meaning; explain shows the core's score. |
+| 4 | With no hook, or with the hook off, results are exactly as before. |
+| 5 | Failures are per unit (one call). On an exception or a failed check, only that unit goes back to the base order and the host reports it its usual way. Errors in `RERAISE` are raised. Invalid settings turn the hook off for the whole response. |
+| 6 | Explain gets one entry per unit with `explain_item` values; the host's existing explain values keep their names and meanings. |
+| 7 | What one unit reorders does not depend on the page asked for, and `today` is a UTC day, so paging is consistent while data, settings and the day stay the same. |
+| 8 | The core imports no host. A host's glue is loaded only when the core is installed. |
+
+## Profile without the search override
+
+The `default` profile installs a browser layer that replaces Plone's `@@search`,
+`@@ajax-search` and `@search` (they rerank only when `reranker_enabled` is on).
+A site whose search host registers those names itself installs
+**c2.search.reranker: Install without the search override**
+(`c2.search.reranker:without-layer`) instead: the settings and the control
+panel, and no browser layer.
+
+Install one of the two profiles, not both. The `without-layer` profile starts at
+version 1002; the upgrade steps up to 1002 are registered for the `default`
+profile only. Every later upgrade step is registered for both profiles.
+
+```{warning}
+On a site with the `without-layer` profile, the **Add-ons** screen of Site
+Setup shows this add-on as not installed, with an **Install** button, because
+it looks at the `default` profile. Do not press it. It applies the `default`
+profile: the browser layer is installed, so `@@search` and `@search` are
+replaced, and the registry settings of this add-on are set back to their
+defaults (the type groups and values entered on the settings screen are lost).
+To upgrade such a site, run the upgrade steps of the `without-layer` profile
+(for example on the **Upgrades** tab of `portal_setup` in the ZMI).
+```

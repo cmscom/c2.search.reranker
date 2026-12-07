@@ -15,8 +15,11 @@ Assign content types to groups (General Pages, Announcements, Knowledge, Other) 
 Each group has a configurable half-life (in days). Older content gradually loses relevance based on an exponential decay formula:
 
 ```
-decay = 0.5 ^ (age_in_days / halflife_days)
+decay = floor + (1 - floor) * 0.5 ^ (age_in_days / halflife_days)
 ```
+
+`floor` is the **decay floor** setting (0 to 1, default 0): the lowest value of
+the decay. At 0 this is the plain half-life decay.
 
 ### Vector Search Integration (Optional)
 
@@ -32,6 +35,15 @@ Two test views are available for debugging and comparing search results:
 
 - `@@reranker-search?SearchableText=keyword` — Keyword-only reranking with score details
 - `@@hybrid-search?SearchableText=keyword` — Hybrid search (keyword + vector) with all score breakdowns
+
+### Reranking Core for Hybrid Search Hosts
+
+A search package that runs its own hybrid (keyword + vector) search can call
+`c2.search.reranker.core` after its fusion. The core uses the same type groups,
+the same formula and the same decay floor as the default search. It is off by
+default (`lance_rerank_enabled`). The public API, the contract for hosts and the
+profile without the browser layer (`c2.search.reranker:without-layer`) are in
+[docs/docs/reference/hybrid-search-hook.md](docs/docs/reference/hybrid-search-hook.md).
 
 ### REST API Summary Serializer
 
