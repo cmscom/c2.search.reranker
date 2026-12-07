@@ -1,0 +1,1 @@
+Drop support for Plone 5.2 and Python 3.8 and 3.9: Python 3.10 or later is required. Remove the Plone 5.2 CI job, tox environment, buildout and constraints files, and the trove classifiers.
