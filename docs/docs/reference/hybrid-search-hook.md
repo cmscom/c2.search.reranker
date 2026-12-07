@@ -18,8 +18,10 @@ explain output.
 
 ## Formula
 
-Both paths, Plone's default search (`reranker_enabled`) and the host hook
-(`lance_rerank_enabled`), compute the same formula with `core.recency`:
+Two paths compute the same formula with `core.recency`: Plone's default search
+with keyword search only (`reranker_enabled`, `rerank_brains`) and the host hook
+(`lance_rerank_enabled`). The default search with vector search enabled
+(`vector_search_enabled`) keeps its own decay without a floor.
 
 ```
 score   = base_score × boost(type) × recency
@@ -32,19 +34,22 @@ recency = floor + (1 − floor) × 0.5 ^ (age_days / halflife(type))
   defaults too.
 - `floor` is `decay_floor`. At 0 (the default) `recency` is the plain half-life
   decay, so the default search gives exactly the results it gave before; 1 turns
-  the date off.
+  the date off. It does not apply to the default search with vector search
+  enabled.
 - The date is the modification date. Without one, `recency` is 1.
 - The default search counts the age in fractional days from now. The hook counts
   whole UTC days to `today` (a future date counts as 0), so the order of one
-  response does not change with the time of day (rule 7). For dates at midnight
-  UTC both give the same score.
+  response does not change with the time of day (rule 7). The two give the same
+  score when both the modification date and the time of the search (`now`) are
+  at 00:00 UTC; otherwise the default search counts the fraction of a day too
+  (for example 1.5 days where the hook counts 1).
 
 ## Settings
 
 | Record | Type, default | Meaning |
 |---|---|---|
 | `lance_rerank_enabled` | Bool, `False` | Turns the host hook on. Separate from `reranker_enabled`. |
-| `decay_floor` | Float 0–1, `0.0` | `floor` above, for both paths |
+| `decay_floor` | Float 0–1, `0.0` | `floor` above, for the default search with keyword search only and for the hook |
 
 Turning the hook on changes the host's order at once: every result decays by
 its age, including types in no group (half-life 60 days). Set `decay_floor` and
@@ -71,7 +76,7 @@ Import everything from one module, `c2.search.reranker.core` (see its
 | `Settings`, `TypeRule`, `DEFAULT_RULE` | The values the core uses |
 | `Session(settings, today)` | One response's settings and day. Checks the settings once, when it is made. `session.rerank(candidates, *, channel)` scores one unit; results come back in input order. |
 | `rerank(candidates, *, settings, today)` | The same for a single unit, with the channel read from the candidates |
-| `rerank_unit(candidates, *, settings, today, rerank=None, reraise=())` | `rerank` plus the result check and the fallback to the base order (rule 5). Returns a `Unit` (`status`, `results` in host order, `reason`). The candidates are copied once to a tuple; the callback gets that tuple, and the check and the fallback use the same copy. |
+| `rerank_unit(candidates, *, settings, today, rerank=None, reraise=())` | `rerank` plus the result check and the fallback to the base order (rule 5). Returns a `Unit` (`status` `applied`, `failed` or `skipped`, `results` in host order, `reason`). The candidates are copied once to a tuple; the callback gets that tuple, and the check and the fallback use the same copy. |
 | `check_result(candidates, results)` | The result check (same ids, once each, finite scores, details as a mapping) |
 | `ordered(results)` | The host's order: `(-score, id)` |
 | `recency(age_days, halflife, floor)` | The date multiplier, shared with the default search |
@@ -135,6 +140,11 @@ if session is not None:
   `InvalidCandidates` or `NonFiniteScore` for that unit alone.
   `rerank_unit(..., reraise=core.RERAISE)` handles one unit this way.
 - The session holds no other state: units do not affect each other.
+- With settings that are off (`enabled` false, as `lance_settings` returns them
+  while the hook is off), `session.rerank` still checks the candidates but keeps
+  every `base_score` (empty details), and `rerank_unit` returns the unit as
+  `"skipped"` in its base order. A host that does not look at `enabled` still
+  keeps its order.
 
 ## Contract for hosts
 

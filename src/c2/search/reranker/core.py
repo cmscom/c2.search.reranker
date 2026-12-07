@@ -247,7 +247,7 @@ class Reranked:
 class Unit:
     """The outcome of one rerank unit (for example one column of one block)."""
 
-    status: str  # "applied" or "failed"
+    status: str  # "applied", "failed" or "skipped" (settings are off)
     results: list[Reranked]
     reason: str | None = None
 
@@ -341,9 +341,18 @@ class Session:
         ``channel`` names the unit's column; a candidate whose ``channel`` is
         set to another one is refused. Raises ``InvalidCandidates`` or
         ``NonFiniteScore``.
+
+        When ``settings.enabled`` is false, the candidates are still checked,
+        but every result keeps its ``base_score`` and has empty details: a
+        session with settings that are off changes no order.
         """
         candidates = list(candidates)
         _check_candidates(candidates, channel)
+        if not self._settings.enabled:
+            return [
+                Reranked(id=c.id, score=c.base_score, details=_Details())
+                for c in candidates
+            ]
         return [self._score(c) for c in candidates]
 
     def _score(self, c: Candidate) -> Reranked:
@@ -469,9 +478,14 @@ def rerank_unit(
     callback gets that tuple, which it cannot change; the result check and the
     fallback use the same snapshot, so a callback cannot add, drop or replace a
     candidate of the unit.
+
+    When ``settings.enabled`` is false, ``rerank`` is not called: the unit is
+    ``"skipped"`` and keeps the base order with the base scores.
     """
     impl = rerank or globals()["rerank"]
     candidates = tuple(candidates)
+    if isinstance(settings, Settings) and settings.enabled is False:
+        return Unit("skipped", _base_order(candidates))
     try:
         results = impl(candidates, settings=settings, today=today)
         check_result(candidates, results)

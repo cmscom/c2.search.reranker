@@ -174,9 +174,9 @@ msgstr "選択すると、このアドオンを呼ぶハイブリッド検索の
 msgid "label_decay_floor"
 msgstr "減衰の下限"
 
-#. Default: "The lowest value (0 to 1) of the time decay. 0 keeps the plain half-life decay; 0.8, for example, lets an old result keep at least 80% of its score; 1 turns the time decay off. Used by both the default search and the hybrid search host."
+#. Default: "The lowest value (0 to 1) of the time decay. 0 keeps the plain half-life decay; 0.8, for example, lets an old result keep at least 80% of its score; 1 turns the time decay off. Used by the default search with keyword search only and by the hybrid search host; the default search with vector search enabled does not use it."
 msgid "help_decay_floor"
-msgstr "時間減衰の最小値（0〜1）。0 は通常の半減期の減衰です。たとえば 0.8 にすると、古い結果もスコアの 80% 以上を保ちます。1 にすると時間減衰はかかりません。デフォルト検索とハイブリッド検索のパッケージの両方で使います。"
+msgstr "時間減衰の最小値（0〜1）。0 は通常の半減期の減衰です。たとえば 0.8 にすると、古い結果もスコアの 80% 以上を保ちます。1 にすると時間減衰はかかりません。キーワード検索だけのデフォルト検索と、ハイブリッド検索のパッケージで使います。ベクトル検索を有効にしたデフォルト検索では使いません。"
 
 msgid "Enter a finite number."
 msgstr "有限の数を入力してください。"

@@ -86,7 +86,9 @@ class IRerankerSettings(model.Schema):
             default="The lowest value (0 to 1) of the time decay. 0 keeps the "
             "plain half-life decay; 0.8, for example, lets an old result keep "
             "at least 80% of its score; 1 turns the time decay off. Used by "
-            "both the default search and the hybrid search host.",
+            "the default search with keyword search only and by the hybrid "
+            "search host; the default search with vector search enabled does "
+            "not use it.",
         ),
         required=True,
         default=0.0,

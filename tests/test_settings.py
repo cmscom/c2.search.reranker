@@ -281,7 +281,7 @@ class TestOneFormula:
 
     @pytest.mark.parametrize("floor", [0.0, 0.6])
     def test_the_hook_gives_the_catalog_path_scores(self, floor):
-        """For dates at midnight UTC (whole days) both paths give the same score."""
+        """With now and the dates at 00:00 UTC, both paths give the same score."""
         from c2.search.reranker import core
         from c2.search.reranker.reranker import rerank_brains
         from c2.search.reranker.settings import lance_settings
@@ -382,6 +382,29 @@ class TestUpgrade:
         )
         flat = [s for s in steps for s in (s if isinstance(s, list) else [s])]
         assert any(s["source"] == ("1001",) and s["dest"] == ("1002",) for s in flat)
+
+    def test_no_warning_for_the_missing_floor_before_the_upgrade(self, caplog):
+        import logging
+
+        from c2.search.reranker.reranker import rerank_brains
+        from c2.search.reranker.reranker import RerankerSettings
+
+        del records()[PREFIX + "decay_floor"]
+        assert RerankerSettings().get_floor() == 0.0
+        now = DateTime("2026/12/07 00:00:00 UTC")
+        with caplog.at_level(logging.WARNING):
+            rerank_brains([brain("Document", now)], now=now)
+        assert "decay_floor" not in caplog.text
+
+    def test_a_warning_for_an_unusable_stored_floor(self, caplog):
+        import logging
+
+        from c2.search.reranker.reranker import RerankerSettings
+
+        store("decay_floor", math.nan)
+        with caplog.at_level(logging.WARNING):
+            assert RerankerSettings().get_floor() == 0.0
+        assert "decay_floor" in caplog.text
 
     def test_the_catalog_path_works_before_the_upgrade(self):
         from c2.search.reranker.reranker import rerank_brains
@@ -550,3 +573,11 @@ class TestProfileWithoutLayer:
         assert IBrowserLayer in registered_layers()
         assert reg[PREFIX + "group_general_content_types"] == ()
         assert reg[PREFIX + "group_general_boost"] == 1.0
+
+
+def test_the_core_and_the_catalog_path_share_the_defaults():
+    from c2.search.reranker import core
+    from c2.search.reranker import reranker
+
+    assert core.DEFAULT_RULE.boost == reranker.DEFAULT_BOOST
+    assert core.DEFAULT_RULE.halflife == reranker.DEFAULT_HALFLIFE

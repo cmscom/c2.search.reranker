@@ -87,6 +87,8 @@ class RerankerSettings:
             floor = self._settings.decay_floor
         except (AttributeError, KeyError):
             return 0.0
+        if floor is None:  # no record yet (before the upgrade step)
+            return 0.0
         if (
             isinstance(floor, (int, float))
             and not isinstance(floor, bool)

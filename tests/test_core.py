@@ -730,3 +730,58 @@ def test_a_callback_that_only_reorders_is_applied():
 
 def test_check_result_accepts_a_good_result():
     core().check_result([cand("a"), cand("b", rank=2)], [R("b", 0.5), R("a", 0.1)])
+
+
+# --- settings that are off -----------------------------------------------------------
+
+
+def old_and_new():
+    return [
+        cand("old", modified=TODAY - timedelta(days=189), score=0.03, rank=1),
+        cand("new", modified=TODAY, score=0.02, rank=2),
+        cand("tie", score=0.02, rank=3),
+    ]
+
+
+def test_a_session_with_settings_that_are_off_changes_nothing():
+    """A host that forgets to look at enabled still keeps its order."""
+    session = core().Session(core().Settings(), TODAY)
+    results = session.rerank(old_and_new(), channel="content")
+    assert [(r.id, r.score) for r in results] == [
+        ("old", 0.03),
+        ("new", 0.02),
+        ("tie", 0.02),
+    ]
+    assert all(dict(r.details) == {} for r in results)
+
+
+def test_the_function_with_settings_that_are_off_changes_nothing():
+    results = core().rerank(old_and_new(), settings=core().Settings(), today=TODAY)
+    assert [(r.id, r.score) for r in results] == [
+        ("old", 0.03),
+        ("new", 0.02),
+        ("tie", 0.02),
+    ]
+
+
+def test_settings_that_are_off_still_check_the_candidates():
+    session = core().Session(core().Settings(), TODAY)
+    with pytest.raises(core().InvalidCandidates):
+        session.rerank([cand("a"), cand("a", rank=2)], channel="content")
+
+
+def test_rerank_unit_with_settings_that_are_off_keeps_the_base_order():
+    """Skipped, in base_rank order (not re-sorted by score, so ties keep it)."""
+    rows = [
+        cand("b", score=0.02, rank=2),
+        cand("a", score=0.03, rank=1),
+        cand("z", score=0.02, rank=3),
+    ]
+    rows[0], rows[2] = rows[2], rows[0]  # input order is not the base order
+    unit = core().rerank_unit(rows, settings=core().Settings(), today=TODAY)
+    assert (unit.status, unit.reason) == ("skipped", None)
+    assert [(r.id, r.score) for r in unit.results] == [
+        ("a", 0.03),
+        ("b", 0.02),
+        ("z", 0.02),
+    ]

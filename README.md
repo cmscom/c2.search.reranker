@@ -19,7 +19,9 @@ decay = floor + (1 - floor) * 0.5 ^ (age_in_days / halflife_days)
 ```
 
 `floor` is the **decay floor** setting (0 to 1, default 0): the lowest value of
-the decay. At 0 this is the plain half-life decay.
+the decay. At 0 this is the plain half-life decay. It applies to the keyword-only
+search (Pattern 1) and to the reranking core for hybrid search hosts, not to the
+search with vector search enabled (Patterns 2 and 3).
 
 ### Vector Search Integration (Optional)
 
@@ -40,7 +42,7 @@ Two test views are available for debugging and comparing search results:
 
 A search package that runs its own hybrid (keyword + vector) search can call
 `c2.search.reranker.core` after its fusion. The core uses the same type groups,
-the same formula and the same decay floor as the default search. It is off by
+the same formula and the same decay floor as the keyword-only default search. It is off by
 default (`lance_rerank_enabled`). The public API, the contract for hosts and the
 profile without the browser layer (`c2.search.reranker:without-layer`) are in
 [docs/docs/reference/hybrid-search-hook.md](docs/docs/reference/hybrid-search-hook.md).
@@ -63,7 +65,7 @@ final_score = original_score * boost * decay
 
 - `original_score`: Relevance score from ZCTextIndex (`data_record_normalized_score_`)
 - `boost`: Content type group multiplier (configurable per group, default 1.0)
-- `decay`: Time decay factor `0.5 ^ (age_in_days / halflife_days)` (configurable per group, default halflife 60 days)
+- `decay`: Time decay factor `floor + (1 - floor) * 0.5 ^ (age_in_days / halflife_days)` (half-life configurable per group, default 60 days; `floor` is the decay floor, default 0)
 
 ### Pattern 2: Hybrid — Score Mode (Weighted Average)
 
