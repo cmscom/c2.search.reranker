@@ -78,7 +78,15 @@ def test_core_imports_only_the_standard_library():
             names.update(a.name.split(".")[0] for a in node.names)
         elif isinstance(node, ast.ImportFrom):
             names.add(node.module.split(".")[0])
-    stdlib = {"__future__", "dataclasses", "datetime", "math", "types", "typing"}
+    stdlib = {
+        "__future__",
+        "collections",
+        "dataclasses",
+        "datetime",
+        "math",
+        "types",
+        "typing",
+    }
     assert names <= stdlib, names - stdlib
 
 
