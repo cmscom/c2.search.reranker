@@ -22,6 +22,7 @@ class RerankerSettingsEditForm(controlpanel.RegistryEditForm):
         super().updateFields()
         self.fields["reranker_enabled"].widgetFactory = SingleCheckBoxFieldWidget
         self.fields["vector_search_enabled"].widgetFactory = SingleCheckBoxFieldWidget
+        self.fields["lance_rerank_enabled"].widgetFactory = SingleCheckBoxFieldWidget
 
 
 class RerankerSettingsControlPanel(controlpanel.ControlPanelFormWrapper):

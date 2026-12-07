@@ -6,15 +6,18 @@ Provides two features:
 
 Score formula:
   final_score = original_score * boost * decay
+  decay = floor + (1 - floor) * 0.5 ^ (age_in_days / halflife_days)
+
+``floor`` is the ``decay_floor`` setting (0 by default: the plain half-life
+decay). The decay is ``core.recency``, which the hybrid search hook uses too.
 """
 
 from c2.search.reranker import logger
+from c2.search.reranker.core import recency
 from c2.search.reranker.interfaces import IRerankerSettings
 from DateTime import DateTime
 from plone.registry.interfaces import IRegistry
 from zope.component import getUtility
-
-import math
 
 
 # Group names matching control panel field naming convention
@@ -27,11 +30,16 @@ DEFAULT_HALFLIFE = 60
 
 class RerankerSettings:
     """Reads reranker settings from plone.app.registry and builds
-    a portal_type -> (boost, halflife) mapping."""
+    a portal_type -> (boost, halflife) mapping.
 
-    def __init__(self):
-        registry = getUtility(IRegistry)
-        self._settings = registry.forInterface(IRerankerSettings)
+    Records added by a later upgrade step may be missing until it runs; they
+    read as their defaults (``check=False``), so the search keeps working.
+    """
+
+    def __init__(self, registry=None):
+        if registry is None:
+            registry = getUtility(IRegistry)
+        self._settings = registry.forInterface(IRerankerSettings, check=False)
         self._type_map = {}
         self._build_type_map()
 
@@ -69,28 +77,48 @@ class RerankerSettings:
             return self._type_map[portal_type][1]
         return DEFAULT_HALFLIFE
 
+    def type_map(self):
+        """A copy of the portal_type -> (boost, halflife) mapping."""
+        return dict(self._type_map)
+
+    def get_floor(self):
+        """The decay floor: 0 to 1; 0 when it is missing or not usable."""
+        try:
+            floor = self._settings.decay_floor
+        except (AttributeError, KeyError):
+            return 0.0
+        if (
+            isinstance(floor, (int, float))
+            and not isinstance(floor, bool)
+            and 0 <= floor <= 1
+        ):
+            return floor
+        logger.warning("Ignoring an unusable decay_floor setting: %r", floor)
+        return 0.0
+
 
 # --- Feature 2: Half-life time decay ---
 
 
-def calculate_time_decay(age_in_days, halflife_days):
+def calculate_time_decay(age_in_days, halflife_days, floor=0.0):
     """Calculate exponential time decay factor.
 
-    Formula: decay = 0.5 ^ (age_in_days / halflife_days)
+    Formula: decay = floor + (1 - floor) * 0.5 ^ (age_in_days / halflife_days)
 
     Args:
         age_in_days: Days since content was modified. Negative values
             are clamped to 0.
         halflife_days: Days for the score to halve. Must be >= 1.
+        floor: The lowest decay (0 to 1). 0 is the plain half-life decay.
 
     Returns:
-        Float between 0.0 and 1.0.
+        Float between floor and 1.0.
     """
     if halflife_days < 1:
         halflife_days = 1
     if age_in_days < 0:
         age_in_days = 0
-    return math.pow(0.5, age_in_days / halflife_days)
+    return recency(age_in_days, halflife_days, floor)
 
 
 def get_content_age_days(brain, now=None):
@@ -138,6 +166,7 @@ def rerank_brains(brains, now=None):
         original_score, boost, decay, final_score.
     """
     settings = RerankerSettings()
+    floor = settings.get_floor()
     if now is None:
         now = DateTime()
 
@@ -158,7 +187,7 @@ def rerank_brains(brains, now=None):
         # Feature 2: Time decay
         halflife = settings.get_halflife(portal_type)
         age_days = get_content_age_days(brain, now=now)
-        decay = calculate_time_decay(age_days, halflife)
+        decay = calculate_time_decay(age_days, halflife, floor)
 
         final_score = original_score * boost * decay
 

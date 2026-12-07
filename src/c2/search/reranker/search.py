@@ -27,7 +27,7 @@ def is_reranker_enabled():
     """Check whether the reranker is enabled in the control panel."""
     try:
         registry = getUtility(IRegistry)
-        settings = registry.forInterface(IRerankerSettings)
+        settings = registry.forInterface(IRerankerSettings, check=False)
         return settings.reranker_enabled
     except Exception:
         logger.debug("Could not read reranker_enabled setting, defaulting to False")
@@ -177,7 +177,7 @@ def search_and_rerank(context, search_text, query_extras=None):
     """
     catalog = getToolByName(context, "portal_catalog")
     registry = getUtility(IRegistry)
-    settings = registry.forInterface(IRerankerSettings)
+    settings = registry.forInterface(IRerankerSettings, check=False)
 
     vector_index = get_vector_index(catalog, settings)
 
