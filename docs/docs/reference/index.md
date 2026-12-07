@@ -21,3 +21,9 @@ https://diataxis.fr/reference/
 ## Configuration
 
 -   {doc}`plone:contributing/documentation/themes-and-extensions`
+
+```{toctree}
+:maxdepth: 2
+
+hybrid-search-hook
+```

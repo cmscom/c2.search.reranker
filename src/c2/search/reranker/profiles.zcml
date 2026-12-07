@@ -12,6 +12,20 @@
       directory="profiles/default"
       />
 
+  <!-- Settings and control panel only: no browser layer, so Plone's own
+       @@search and @search stay in place. For sites that use the reranker
+       through a search host's hook only. Install one of the two profiles,
+       not both. This profile starts at version 1002; the upgrade steps up to
+       1002 are registered for the default profile only. Register each later
+       upgrade step for both profiles. -->
+  <genericsetup:registerProfile
+      name="without-layer"
+      title="c2.search.reranker: Install without the search override"
+      description="Settings and control panel only. Plone's search views are not replaced."
+      provides="Products.GenericSetup.interfaces.EXTENSION"
+      directory="profiles/without-layer"
+      />
+
   <genericsetup:registerProfile
       name="uninstall"
       title="c2.search.reranker: Uninstall"

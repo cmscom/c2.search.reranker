@@ -38,7 +38,7 @@ class HybridSearchView(BrowserView):
         self.vector_index_name = None
 
         registry = getUtility(IRegistry)
-        settings = registry.forInterface(IRerankerSettings)
+        settings = registry.forInterface(IRerankerSettings, check=False)
         self.vector_enabled = settings.vector_search_enabled
         self.keyword_ratio = settings.keyword_search_ratio
         # URL parameter overrides registry default (for test page)

@@ -14,6 +14,15 @@
         />
   </genericsetup:upgradeSteps>
 
+  <genericsetup:upgradeStep
+      title="Add the settings for the hybrid search hook"
+      description="Adds the new registry records and keeps the stored values."
+      profile="c2.search.reranker:default"
+      source="1001"
+      destination="1002"
+      handler=".v1002.add_hook_settings"
+      />
+
   <!-- -*- extra stuff goes here -*- -->
 
 </configure>
