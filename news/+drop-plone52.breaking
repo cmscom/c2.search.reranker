@@ -1,0 +1,1 @@
+Drop support for Plone 5.2: remove its CI job, tox environment, buildout and constraints files, and the trove classifier.
