@@ -20,24 +20,33 @@ from zope.component import queryMultiAdapter
 from zope.globalrequest import setRequest
 
 import importlib
+import os
 import pytest
 
 
+#: Set by the tox environment that installs the search host: there, these
+#: tests must run, and a host whose hook this package does not load fails them.
+REQUIRE_ENV = "REQUIRE_SEARCH_HOST"
+
 try:
     importlib.import_module("c2.search.reranker.hybrid_hook_compat")
-except ImportError:
+except ImportError as error:
+    if os.environ.get(REQUIRE_ENV) == "1":
+        raise RuntimeError(
+            f"{REQUIRE_ENV}=1 but the adapter for the search host is not loaded"
+        ) from error
     pytest.skip(
         "collective.lancedb with the hybrid post-ranking hook is not installed",
         allow_module_level=True,
     )
 
-from collective.lancedb.interfaces import IHybridReranker
-from collective.lancedb.search.rerank import reranker_for
-from collective.lancedb.vector.hybrid import FusedHit
-from collective.lancedb.vector.rerank import APPLIED
-from collective.lancedb.vector.rerank import ERROR
-from collective.lancedb.vector.rerank import NOT_REGISTERED
-from zExceptions import Unauthorized
+from collective.lancedb.interfaces import IHybridReranker  # noqa: E402
+from collective.lancedb.search.rerank import reranker_for  # noqa: E402
+from collective.lancedb.vector.hybrid import FusedHit  # noqa: E402
+from collective.lancedb.vector.rerank import APPLIED  # noqa: E402
+from collective.lancedb.vector.rerank import ERROR  # noqa: E402
+from collective.lancedb.vector.rerank import NOT_REGISTERED  # noqa: E402
+from zExceptions import Unauthorized  # noqa: E402
 
 
 DOCS = (
@@ -85,6 +94,35 @@ class TestWithTheHost:
         self.proxy.lance_rerank_enabled = True
         hook = queryMultiAdapter((self.portal, self.request), IHybridReranker)
         assert isinstance(hook, hybrid_hook.HybridReranker)
+
+    @pytest.mark.parametrize("enabled", [False, True])
+    def test_a_hook_of_another_add_on_for_its_layer_wins(self, enabled):
+        """Registered for any site and the default layer, this hook gives way
+        to one that another add-on registers for its own browser layer."""
+        from zope.component import getGlobalSiteManager
+        from zope.interface import alsoProvides
+        from zope.interface import Interface
+        from zope.publisher.interfaces.browser import IDefaultBrowserLayer
+
+        class IOtherLayer(IDefaultBrowserLayer):
+            pass
+
+        class Other:
+            def __init__(self, site, request):
+                pass
+
+            def rerank(self, query, candidates):
+                return ()
+
+        self.proxy.lance_rerank_enabled = enabled
+        registry = getGlobalSiteManager()
+        registry.registerAdapter(Other, (Interface, IOtherLayer), IHybridReranker)
+        try:
+            alsoProvides(self.request, IOtherLayer)
+            hook = queryMultiAdapter((self.portal, self.request), IHybridReranker)
+            assert isinstance(hook, Other)
+        finally:
+            registry.unregisterAdapter(Other, (Interface, IOtherLayer), IHybridReranker)
 
     def test_off_is_no_hook_for_the_host(self):
         answer = reranker_for(self.portal, "q")(self.fused())

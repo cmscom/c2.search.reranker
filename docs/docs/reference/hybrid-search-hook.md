@@ -169,10 +169,13 @@ candidates carry `fused_score`; with an older collective.lancedb, or without it,
 nothing is registered and the site starts as before.
 
 - **Where it applies.** The hook is a multi-adapter of the site and the request,
-  registered for every site and request (not for this package's browser layer),
-  so it works with either profile. It reranks only while `lance_rerank_enabled`
-  is on; on a site where this package is not installed the record is missing and
-  it does nothing.
+  registered for any site and the default browser layer (not for this package's
+  browser layer), so it works with either profile. A hook that another add-on
+  registers for its own browser layer is more specific and wins. This one
+  reranks only while `lance_rerank_enabled` is on; on a site where this package
+  is not installed the record is missing and it does nothing. While it is off,
+  its factory returns `None`, and then no other hook registered for the default
+  browser layer is looked up for that request.
 - **What it reranks.** collective.lancedb calls the hook once per hybrid
   ranking, with every hit of the fused ranking (up to 202), before the ranking
   is cut to a page. One unit, channel `content`. Matches that collective.lancedb
@@ -188,16 +191,33 @@ nothing is registered and the site starts as before.
   raise `InvalidSettings` from the factory; a failed computation (rule 5) makes
   the hook raise. collective.lancedb then keeps the fused order, logs the error
   type and counts it. `ConflictError` is raised on.
-- **Explain.** collective.lancedb's explain shows the place of each result in
-  the fused ranking and whether the hook was applied; it does not carry the
-  core's score or details (rules 3 and 6 are met by the check page below).
+- **Explain.** collective.lancedb's explain (`explain_site_search`, its public
+  Python API, beta) shows the place of each result in the fused ranking and
+  whether the hook was applied; it does not carry the core's score or details
+  (rules 3 and 6 are met by the check page below).
 
 ### Check page
 
 `@@hybrid-rerank-explain` on the site root (**Manage portal**) runs a search
-through collective.lancedb's explain and shows, for each result, its place in the
-answer, its fused rank and score, its new rank and score, and the details
-(`DETAIL_KEYS`). Matches after the fused ranking are shown as not reranked.
+through collective.lancedb's `explain_site_search` and shows, for each result,
+its place in the answer, its fused rank and score, its new rank and score, and
+the details (`DETAIL_KEYS`). The keyword matches after the fused ranking are
+not reranked; the first 20 of them are shown. The call explains the whole
+answer and is heavy, so the page is for managers, and it searches only when
+words are given.
+
+- The search asks for `SearchableText` only, from the site root. The
+  conditions the search page adds (types that are not searched, a folder) are
+  not part of it, so the places can differ from the search page; the fused
+  ranking and its breakdown are the same.
+- A search answered by keywords (a fallback) has no fused ranking: the page
+  says so and shows no breakdown. A search collective.lancedb cannot explain
+  (`NotExplained`, or any other error but a conflict) is shown as such, with
+  the error type only.
+- The values are for comparing: they change with the embedding model, the
+  tokenizer and the LanceDB version.
+- Called from a script, without a request, `explain_site_search` does not look
+  up the hook: the order is then the fused order, not the one users see.
 
 The page computes the breakdown again: it makes one session, uses it for the
 search (the hook takes the pinned session) and for the breakdown, with the same

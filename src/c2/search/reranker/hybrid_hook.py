@@ -63,7 +63,10 @@ CHECK_PAGE_NOTE = (
     "and the fused scores, with the same settings and the same day as the "
     "search. When the hook failed and the search kept the fused order, or the "
     "content changed in between, the order shown here can differ from the "
-    "actual order."
+    "actual order. The search asks for SearchableText only, from the site "
+    "root: the conditions the search page adds (types that are not searched, "
+    "a folder) are not part of it, so the places can differ from the search "
+    "page."
 )
 
 

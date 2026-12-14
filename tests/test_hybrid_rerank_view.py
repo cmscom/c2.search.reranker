@@ -250,6 +250,77 @@ class TestCheckPage:
         assert host.queries == []
         assert 'name="SearchableText"' in html
 
+    @pytest.mark.parametrize(
+        "error", [ValueError("not explained"), TypeError("changed signature")]
+    )
+    def test_a_search_the_host_cannot_explain(self, error):
+        def host(site, query, rerank=True):
+            raise error
+
+        self.request.form["SearchableText"] = "words"
+        view = self.view(host)
+        html = view()
+        assert view.result["error"] == type(error).__name__
+        assert view.result["rows"] == []
+        assert f"This search cannot be explained ({type(error).__name__})" in html
+        assert str(error) not in html
+
+    def test_a_conflict_in_the_host_is_raised(self):
+        from ZODB.POSException import ConflictError
+
+        def host(site, query, rerank=True):
+            raise ConflictError()
+
+        with pytest.raises(ConflictError):
+            self.view(host).explanation("words")
+
+    def test_a_keyword_answer_has_no_breakdown(self):
+        self.proxy.lance_rerank_enabled = True
+
+        def host(site, query, rerank=True):
+            return SimpleNamespace(
+                mode="keyword",
+                fallback_reason="vector_unavailable",
+                refused_reason=None,
+                items=(
+                    SimpleNamespace(
+                        uid=self.uid("old-page"),
+                        final_rank=1,
+                        part="keyword",
+                        fused_rank=None,
+                        fused_score=None,
+                    ),
+                ),
+                rerank=None,
+            )
+
+        self.request.form["SearchableText"] = "words"
+        view = self.view(host)
+        html = view()
+        assert view.result["rows"] == []
+        assert view.result["status"] is None
+        assert "answered by keywords" in html
+        assert "vector_unavailable" in html
+        assert "<table" not in html
+
+    def test_only_the_head_of_the_keyword_matches_after_the_fused_ranking(self):
+        self.proxy.lance_rerank_enabled = True
+        rest = tuple(f"rest-{n}" for n in range(25))
+        for doc_id in rest:
+            self.portal.invokeFactory("Document", doc_id, title=doc_id)
+        host = FakeHost(self.portal, self.request, rest=rest)
+        result = self.view(host).explanation("words")
+        parts = [row["part"] for row in result["rows"]]
+        assert parts.count("fused") == 3
+        assert parts.count("keyword_rest") == 20
+        assert result["omitted"] == 5
+        self.request.form["SearchableText"] = "words"
+        assert "5 more keyword matches" in self.view(host)()
+
+    def test_the_note_tells_the_query_is_the_words_only(self):
+        assert "SearchableText" in hybrid_hook.CHECK_PAGE_NOTE
+        assert "search page adds" in hybrid_hook.CHECK_PAGE_NOTE
+
 
 @pytest.mark.skipif(
     importlib.util.find_spec("collective.lancedb") is not None,

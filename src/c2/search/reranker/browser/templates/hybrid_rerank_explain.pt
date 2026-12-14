@@ -36,11 +36,15 @@
            "
            tal:condition="result"
       >
+        <p tal:condition="result/error">
+          <strong tal:content="python: 'This search cannot be explained (%s).' % result['error']"></strong>
+        </p>
+
         <p class="discreet"
            tal:content="view/note"
         ></p>
 
-        <ul>
+        <ul tal:condition="not: result/error">
           <li>Search mode:
             <span tal:replace="result/mode"></span><tal:fb tal:condition="result/fallback_reason">
               (fell back:
@@ -49,7 +53,10 @@
               <span tal:replace="result/refused_reason"></span>)</tal:rf></li>
           <li>Hook in the search:
             <span tal:replace="python: result['host_status'] or '-'"></span></li>
-          <li>Breakdown:
+          <li tal:condition="python: result['mode'] != 'hybrid' and not result['refused_reason']">
+            The search was answered by keywords: there is no fused ranking, so
+            nothing was reranked and there is no breakdown.</li>
+          <li tal:condition="result/status">Breakdown:
             <span tal:replace="result/status"></span><tal:r tal:condition="result/reason">
               (<span tal:replace="result/reason"></span>)</tal:r><tal:d tal:condition="result/today">,
               day
@@ -95,7 +102,11 @@
           </tbody>
         </table>
 
-        <p tal:condition="not: result/rows">No results.</p>
+        <p tal:condition="result/omitted"
+           tal:content="python: '%d more keyword matches after these are not shown.' % result['omitted']"
+        ></p>
+
+        <p tal:condition="python: not result['rows'] and result['mode'] == 'hybrid'">No results.</p>
       </div>
 
     </metal:main>

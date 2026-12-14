@@ -23,6 +23,9 @@ import logging
 
 logger = logging.getLogger(__name__)
 
+#: How many of the keyword matches after the fused ranking are shown.
+REST_ROWS = 20
+
 
 def _host_explain(site, query, rerank=True):
     from collective.lancedb.search.explain import explain_site_search
@@ -55,20 +58,58 @@ class HybridRerankExplainView(BrowserView):
             return None, None
         return core.Session(settings, core.utc_today()), None
 
-    def explanation(self, text):
-        self.session, invalid = self._session()
+    def _empty(self, explained=None, **values):
+        """A result without rows."""
+        result = {
+            "mode": getattr(explained, "mode", None),
+            "fallback_reason": getattr(explained, "fallback_reason", None),
+            "refused_reason": getattr(explained, "refused_reason", None),
+            "host_status": getattr(explained, "rerank", None),
+            "status": None,
+            "reason": None,
+            "today": self.session.today.isoformat() if self.session else None,
+            "matches": True,
+            "rows": [],
+            "omitted": 0,
+            "error": None,
+        }
+        result.update(values)
+        return result
+
+    def _explain(self, text, invalid):
+        query = {"SearchableText": text}
         if invalid:
             # The hook reads the settings itself and fails the same way.
-            explained = self.explain_search(self.context, {"SearchableText": text})
-        else:
-            with hybrid_hook.pinned(self.session):
-                explained = self.explain_search(self.context, {"SearchableText": text})
+            return self.explain_search(self.context, query)
+        with hybrid_hook.pinned(self.session):
+            return self.explain_search(self.context, query)
+
+    def explanation(self, text):
+        self.session, invalid = self._session()
+        try:
+            explained = self._explain(text, invalid)
+        except core.RERAISE:
+            raise
+        except Exception as error:
+            # The host could not explain this search (its index did not
+            # answer, or its API changed). The type only: a message may carry
+            # the words or paths.
+            logger.info("search not explained (%s)", type(error).__name__)
+            return self._empty(error=type(error).__name__)
+        if explained.mode != "hybrid":
+            # A keyword answer has no fused ranking: nothing was reranked.
+            return self._empty(explained)
         items = list(explained.items)
         fused = sorted(
             (item for item in items if item.part == "fused"),
             key=lambda item: item.fused_rank,
         )
-        brains = self._brains([item.uid for item in items])
+        rest = [item for item in items if item.part != "fused"]
+        kept_rest = {id(item) for item in rest[:REST_ROWS]}
+        shown = [
+            item for item in items if item.part == "fused" or id(item) in kept_rest
+        ]
+        brains = self._brains([item.uid for item in shown])
         candidates = [
             SimpleNamespace(
                 uid=item.uid,
@@ -85,7 +126,7 @@ class HybridRerankExplainView(BrowserView):
         computed = {row.uid: row for row in outcome.rows}
         actual = tuple(item.uid for item in items if item.part == "fused")
         rows = []
-        for item in items:
+        for item in shown:
             brain = brains.get(item.uid)
             row = computed.get(item.uid) if item.part == "fused" else None
             rows.append({
@@ -100,17 +141,14 @@ class HybridRerankExplainView(BrowserView):
                 "score": row.score if row is not None else None,
                 "details": dict(row.details) if row is not None else {},
             })
-        return {
-            "mode": explained.mode,
-            "fallback_reason": explained.fallback_reason,
-            "refused_reason": explained.refused_reason,
-            "host_status": getattr(explained, "rerank", None),
-            "status": outcome.status,
-            "reason": outcome.reason,
-            "today": self.session.today.isoformat() if self.session else None,
-            "matches": outcome.order == actual,
-            "rows": rows,
-        }
+        return self._empty(
+            explained,
+            status=outcome.status,
+            reason=outcome.reason,
+            matches=outcome.order == actual,
+            rows=rows,
+            omitted=len(rest) - len(rest[:REST_ROWS]),
+        )
 
     def _brains(self, uids):
         if not uids:
