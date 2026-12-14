@@ -50,9 +50,9 @@ from datetime import datetime
 from datetime import timezone
 from types import MappingProxyType
 from typing import Any
-from typing import Callable
-from typing import Iterable
-from typing import Mapping
+from collections.abc import Callable
+from collections.abc import Iterable
+from collections.abc import Mapping
 
 import math
 

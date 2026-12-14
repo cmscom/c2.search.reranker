@@ -99,7 +99,7 @@ class TestZCMLLoading:
 
     def test_python_version(self):
         """Report Python version for debugging."""
-        assert sys.version_info >= (3, 8), f"Python {sys.version}"
+        assert sys.version_info >= (3, 10), f"Python {sys.version}"
 
     def test_zcml_condition_installed(self):
         """zcml:condition 'installed' verb should work."""

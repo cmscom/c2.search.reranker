@@ -51,10 +51,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # Plone 5.2 (buildout + pkg_resources)
-          - python-version: '3.8'
-            plone-version: 'Plone52'
-            tox-envs: 'py38-Plone52'
           # Plone 6.0 (buildout + pkg_resources)
           - python-version: '3.10'
             plone-version: 'Plone60'
