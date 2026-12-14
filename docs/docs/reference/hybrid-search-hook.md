@@ -159,6 +159,53 @@ if session is not None:
 | 7 | What one unit reorders does not depend on the page asked for, and `today` is a UTC day, so paging is consistent while data, settings and the day stay the same. |
 | 8 | The core imports no host. A host's glue is loaded only when the core is installed. |
 
+## Adapter for collective.lancedb
+
+This package registers the core as the post-ranking hook of
+[collective.lancedb](https://github.com/collective/collective.lancedb)'s hybrid
+search (`collective.lancedb.interfaces.IHybridReranker`). The registration
+(`hybrid_hook.zcml`) is loaded only when collective.lancedb has the hook and its
+candidates carry `fused_score`; with an older collective.lancedb, or without it,
+nothing is registered and the site starts as before.
+
+- **Where it applies.** The hook is a multi-adapter of the site and the request,
+  registered for every site and request (not for this package's browser layer),
+  so it works with either profile. It reranks only while `lance_rerank_enabled`
+  is on; on a site where this package is not installed the record is missing and
+  it does nothing.
+- **What it reranks.** collective.lancedb calls the hook once per hybrid
+  ranking, with every hit of the fused ranking (up to 202), before the ranking
+  is cut to a page. One unit, channel `content`. Matches that collective.lancedb
+  adds after the fused ranking are not reranked.
+- **Values.** Each candidate becomes a core `Candidate`: `id` and `parent_uid`
+  are the uid, `base_score` is the candidate's `fused_score`, `base_rank` its
+  `fused_rank`, `portal_type` and `modified` come from the brain's metadata (an
+  unset or unreadable date means no decay). The adapter reads nothing but the
+  candidates it is given.
+- **Off.** While the setting is off, the adapter's factory returns `None`:
+  collective.lancedb finds no hook and keeps its order (rule 4).
+- **Failures.** One `Session` is made per ranking. Settings that are not usable
+  raise `InvalidSettings` from the factory; a failed computation (rule 5) makes
+  the hook raise. collective.lancedb then keeps the fused order, logs the error
+  type and counts it. `ConflictError` is raised on.
+- **Explain.** collective.lancedb's explain shows the place of each result in
+  the fused ranking and whether the hook was applied; it does not carry the
+  core's score or details (rules 3 and 6 are met by the check page below).
+
+### Check page
+
+`@@hybrid-rerank-explain` on the site root (**Manage portal**) runs a search
+through collective.lancedb's explain and shows, for each result, its place in the
+answer, its fused rank and score, its new rank and score, and the details
+(`DETAIL_KEYS`). Matches after the fused ranking are shown as not reranked.
+
+The page computes the breakdown again: it makes one session, uses it for the
+search (the hook takes the pinned session) and for the breakdown, with the same
+function the hook uses. The breakdown therefore has the settings and the day of
+the search. The page says so, and says when its order is not the order of the
+search: when the hook failed and the search kept the fused order, or when the
+content changed between the search and the breakdown.
+
 ## Profile without the search override
 
 The `default` profile installs a browser layer that replaces Plone's `@@search`,
