@@ -1,0 +1,104 @@
+<html xmlns:metal="http://xml.zope.org/namespaces/metal"
+      xmlns:tal="http://xml.zope.org/namespaces/tal"
+      metal:use-macro="context/main_template/macros/master"
+>
+  <body>
+
+    <metal:main fill-slot="content-core">
+
+      <h1>Hybrid search reranking: breakdown</h1>
+
+      <p>For a search of this site (hybrid mode), the place of each result,
+        its place in the fused ranking and the parts of its new score.</p>
+
+      <form action=""
+            method="GET"
+            tal:attributes="
+              action string:${context/absolute_url}/@@hybrid-rerank-explain;
+            "
+      >
+        <label for="SearchableText">Search words:</label>
+        <input id="SearchableText"
+               name="SearchableText"
+               size="40"
+               type="text"
+               tal:attributes="
+                 value view/search_text;
+               "
+        />
+        <input type="submit"
+               value="Explain"
+        />
+      </form>
+
+      <div tal:define="
+             result view/result;
+           "
+           tal:condition="result"
+      >
+        <p class="discreet"
+           tal:content="view/note"
+        ></p>
+
+        <ul>
+          <li>Search mode:
+            <span tal:replace="result/mode"></span><tal:fb tal:condition="result/fallback_reason">
+              (fell back:
+              <span tal:replace="result/fallback_reason"></span>)</tal:fb><tal:rf tal:condition="result/refused_reason">
+              (refused:
+              <span tal:replace="result/refused_reason"></span>)</tal:rf></li>
+          <li>Hook in the search:
+            <span tal:replace="python: result['host_status'] or '-'"></span></li>
+          <li>Breakdown:
+            <span tal:replace="result/status"></span><tal:r tal:condition="result/reason">
+              (<span tal:replace="result/reason"></span>)</tal:r><tal:d tal:condition="result/today">,
+              day
+              <span tal:replace="result/today"></span>
+              (UTC)</tal:d></li>
+          <li tal:condition="not: result/matches">
+            <strong>The computed order is not the order of the search.</strong></li>
+        </ul>
+
+        <table class="listing"
+               tal:condition="result/rows"
+        >
+          <thead>
+            <tr>
+              <th>Place</th>
+              <th>Fused rank</th>
+              <th>New rank</th>
+              <th>Title</th>
+              <th tal:repeat="key view/detail_keys"
+                  tal:content="key"
+              ></th>
+              <th>Fused score</th>
+              <th>Score</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr tal:repeat="row result/rows">
+              <td tal:content="row/final_rank"></td>
+              <td tal:content="python: view.value(row['fused_rank'])"></td>
+              <td tal:content="python: view.value(row['rank']) if row['part'] == 'fused' else 'not reranked'"></td>
+              <td><a href=""
+                   tal:content="row/title"
+                   tal:attributes="
+                     href row/url;
+                   "
+                ></a></td>
+              <td tal:repeat="key view/detail_keys"
+                  tal:content="python: view.value(row['details'].get(key))"
+              ></td>
+              <td tal:content="python: view.value(row['fused_score'])"></td>
+              <td tal:content="python: view.value(row['score'])"></td>
+            </tr>
+          </tbody>
+        </table>
+
+        <p tal:condition="not: result/rows">No results.</p>
+      </div>
+
+    </metal:main>
+
+  </body>
+</html>
