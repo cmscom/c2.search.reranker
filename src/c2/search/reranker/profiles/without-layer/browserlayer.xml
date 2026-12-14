@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<layers>
+  <!-- The layer of the search host's hook only: it replaces no view. -->
+  <layer interface="c2.search.reranker.interfaces.IHybridHookLayer"
+         name="c2.search.reranker.hybrid-hook"
+  />
+</layers>

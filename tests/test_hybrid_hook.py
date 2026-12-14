@@ -343,3 +343,24 @@ class TestRegistry:
         self.registry.records._values[prefix + "decay_floor"] = 2.0
         with pytest.raises(core.InvalidSettings):
             hybrid_hook.hybrid_reranker(object(), object())
+
+
+class TestPinning:
+    """The pinned session stays in its context: it is reset on errors, and
+    another thread (another request) never sees it."""
+
+    def test_reset_after_a_conflict_in_a_nested_pin(self, monkeypatch):
+        from concurrent.futures import ThreadPoolExecutor
+
+        monkeypatch.setattr(core, "lance_settings", lambda: core.Settings())
+        outer = session()
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            with hybrid_hook.pinned(outer):
+                assert hybrid_hook.current_session() is outer
+                assert pool.submit(hybrid_hook.current_session).result() is None
+                with pytest.raises(ConflictError), hybrid_hook.pinned(None):
+                    assert hybrid_hook.current_session() is None
+                    raise ConflictError()
+                assert hybrid_hook.current_session() is outer
+            assert hybrid_hook.current_session() is None
+            assert pool.submit(hybrid_hook.current_session).result() is None

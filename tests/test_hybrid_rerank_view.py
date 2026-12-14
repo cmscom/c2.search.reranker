@@ -41,6 +41,15 @@ DOCS = (
 )
 
 
+def mark_hybrid(context, query):
+    """The host's ``hybrid_query`` for a site set to hybrid: a text to search
+    for, sorted by relevance."""
+    text = query.get("SearchableText")
+    if not isinstance(text, str) or not text.strip() or query.get("sort_on"):
+        return query
+    return {**query, "SearchableText": {"query": text, "lancedb_mode": "hybrid"}}
+
+
 class FakeHost:
     """The host's explain: runs the hook as the host does, keeps the order."""
 
@@ -56,6 +65,26 @@ class FakeHost:
     def __call__(self, site, query, rerank=True):
         self.queries.append(dict(query))
         catalog = site.portal_catalog
+        text = query.get("SearchableText")
+        if not (isinstance(text, dict) and text.get("lancedb_mode") == "hybrid"):
+            # As the host: without the marker the index answers by keywords.
+            self.status = None
+            return SimpleNamespace(
+                mode="keyword",
+                fallback_reason=None,
+                refused_reason=None,
+                items=tuple(
+                    SimpleNamespace(
+                        uid=catalog(id=doc_id)[0].UID,
+                        final_rank=rank,
+                        part="keyword",
+                        fused_rank=None,
+                        fused_score=None,
+                    )
+                    for rank, doc_id in enumerate(self.scores, start=1)
+                ),
+                rerank=None,
+            )
         given = tuple(
             Candidate(
                 uid=catalog(id=doc_id)[0].UID,
@@ -137,6 +166,7 @@ class TestCheckPage:
 
         view = HybridRerankExplainView(self.portal, self.request)
         view.explain_search = host
+        view.mark_hybrid = mark_hybrid
         return view
 
     def uid(self, doc_id):
@@ -146,7 +176,11 @@ class TestCheckPage:
         self.proxy.lance_rerank_enabled = True
         host = FakeHost(self.portal, self.request)
         result = self.view(host).explanation("words")
-        assert host.queries == [{"SearchableText": "words"}]
+        (query,) = host.queries
+        # The search page's query: Plone's munged words, marked for hybrid
+        assert query["SearchableText"] == {"query": "words*", "lancedb_mode": "hybrid"}
+        assert "Document" in query["portal_type"]
+        assert query["show_inactive"] is False
         assert host.status == "applied"
         assert result["status"] == hybrid_hook.APPLIED
         assert result["host_status"] == "applied"
@@ -317,9 +351,21 @@ class TestCheckPage:
         self.request.form["SearchableText"] = "words"
         assert "5 more keyword matches" in self.view(host)()
 
-    def test_the_note_tells_the_query_is_the_words_only(self):
-        assert "SearchableText" in hybrid_hook.CHECK_PAGE_NOTE
-        assert "search page adds" in hybrid_hook.CHECK_PAGE_NOTE
+    def test_a_query_the_host_does_not_mark_is_answered_by_keywords(self):
+        """A site whose search is not hybrid (or sorted by date): the page
+        asks as the search page does and shows no breakdown."""
+        self.proxy.lance_rerank_enabled = True
+        host = FakeHost(self.portal, self.request)
+        view = self.view(host)
+        view.mark_hybrid = lambda context, query: query
+        result = view.explanation("words")
+        assert host.queries[0]["SearchableText"] == "words*"
+        assert result["mode"] == "keyword"
+        assert result["rows"] == []
+
+    def test_the_note_tells_which_search_is_explained(self):
+        assert "the site's search page makes" in hybrid_hook.CHECK_PAGE_NOTE
+        assert "without the filters a visitor" in hybrid_hook.CHECK_PAGE_NOTE
 
 
 @pytest.mark.skipif(

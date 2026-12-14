@@ -28,6 +28,15 @@ class IBrowserLayer(IDefaultBrowserLayer):
     """Marker interface that defines a browser layer."""
 
 
+class IHybridHookLayer(IDefaultBrowserLayer):
+    """A site's choice of the search host's hook: both profiles install it.
+
+    The adapter for collective.lancedb's hybrid post-ranking hook and its
+    check page are registered for this layer only. It adds no other view, so
+    the profile without the search override installs it too.
+    """
+
+
 class NotFinite(schema.ValidationError):
     __doc__ = _("Enter a finite number.")
 

@@ -3,4 +3,7 @@
   <layer name="c2.search.reranker"
          remove="true"
   />
+  <layer name="c2.search.reranker.hybrid-hook"
+         remove="true"
+  />
 </layers>

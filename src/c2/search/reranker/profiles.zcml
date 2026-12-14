@@ -12,8 +12,9 @@
       directory="profiles/default"
       />
 
-  <!-- Settings and control panel only: no browser layer, so Plone's own
-       @@search and @search stay in place. For sites that use the reranker
+  <!-- Settings and control panel, and the browser layer of the search
+       host's hook only (it replaces no view): no search override, so Plone's
+       own @@search and @search stay in place. For sites that use the reranker
        through a search host's hook only. Install one of the two profiles,
        not both. This profile starts at version 1002; the upgrade steps up to
        1002 are registered for the default profile only. Register each later

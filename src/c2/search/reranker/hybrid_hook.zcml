@@ -10,12 +10,10 @@
     and the page that shows its breakdown. Loaded only when the host has the
     hook (hybrid_hook_compat raises ImportError otherwise).
 
-    The hook is registered for any site and the default browser layer, not
-    for this package's browser layer: sites that install the profile without
-    the layer use the hook too. A hook that another add-on registers for its
-    own browser layer is more specific and wins. Whether this one reranks is
-    the setting lance_rerank_enabled (off when the package is not installed on
-    the site: the record is missing).
+    The hook and the page are registered for the browser layer of the hook
+    (IHybridHookLayer), which both profiles install: only the sites that
+    chose this package get them. A site without it keeps any other hook it
+    has. Whether the hook reranks is the setting lance_rerank_enabled.
   -->
   <configure zcml:condition="installed c2.search.reranker.hybrid_hook_compat">
 
@@ -23,7 +21,7 @@
         factory=".hybrid_hook.hybrid_reranker"
         provides="collective.lancedb.interfaces.IHybridReranker"
         for="*
-             zope.publisher.interfaces.browser.IDefaultBrowserLayer"
+             .interfaces.IHybridHookLayer"
         />
 
     <browser:page
@@ -31,6 +29,7 @@
         for="Products.CMFCore.interfaces.ISiteRoot"
         class=".browser.hybrid_rerank_explain.HybridRerankExplainView"
         permission="cmf.ManagePortal"
+        layer=".interfaces.IHybridHookLayer"
         />
 
   </configure>

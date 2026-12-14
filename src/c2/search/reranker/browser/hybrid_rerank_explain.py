@@ -33,11 +33,19 @@ def _host_explain(site, query, rerank=True):
     return explain_site_search(site, query, rerank=rerank)
 
 
+def _host_hybrid_query(context, query):
+    from collective.lancedb.browser.search import hybrid_query
+
+    return hybrid_query(context, query)
+
+
 class HybridRerankExplainView(BrowserView):
     index = ViewPageTemplateFile("templates/hybrid_rerank_explain.pt")
 
-    #: The host's explain (replaced in tests).
+    #: The host's explain and its marking of the hybrid ranking (replaced in
+    #: tests without the host).
     explain_search = staticmethod(_host_explain)
+    mark_hybrid = staticmethod(_host_hybrid_query)
 
     detail_keys = core.DETAIL_KEYS
     note = hybrid_hook.CHECK_PAGE_NOTE
@@ -76,8 +84,25 @@ class HybridRerankExplainView(BrowserView):
         result.update(values)
         return result
 
+    def search_query(self, text):
+        """The catalog query of the site's search page for ``text``: Plone
+        prepares it (the words munged, the types that are not searched left
+        out, the default sort) and the host marks it for the hybrid ranking
+        when that ranking applies (the site's setting, sorted by relevance).
+        ``None`` when there is nothing to search for."""
+        from Products.CMFPlone.browser.search import Search
+
+        query = Search(self.context, self.request).filter_query({
+            "SearchableText": text
+        })
+        if query is None:
+            return None
+        return self.mark_hybrid(self.context, query)
+
     def _explain(self, text, invalid):
-        query = {"SearchableText": text}
+        query = self.search_query(text)
+        if query is None:
+            return None
         if invalid:
             # The hook reads the settings itself and fails the same way.
             return self.explain_search(self.context, query)
@@ -96,6 +121,8 @@ class HybridRerankExplainView(BrowserView):
             # the words or paths.
             logger.info("search not explained (%s)", type(error).__name__)
             return self._empty(error=type(error).__name__)
+        if explained is None:
+            return self._empty(mode="none")
         if explained.mode != "hybrid":
             # A keyword answer has no fused ranking: nothing was reranked.
             return self._empty(explained)

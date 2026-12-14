@@ -3,4 +3,7 @@
   <layer interface="c2.search.reranker.interfaces.IBrowserLayer"
          name="c2.search.reranker"
   />
+  <layer interface="c2.search.reranker.interfaces.IHybridHookLayer"
+         name="c2.search.reranker.hybrid-hook"
+  />
 </layers>
