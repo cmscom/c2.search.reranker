@@ -23,6 +23,24 @@
       handler=".v1002.add_hook_settings"
       />
 
+  <genericsetup:upgradeStep
+      title="Add the browser layer of the hybrid search hook"
+      description="Registers the layer the hook of collective.lancedb is registered for. Replaces no view."
+      profile="c2.search.reranker:default"
+      source="1002"
+      destination="1003"
+      handler=".v1003.add_hook_layer"
+      />
+
+  <genericsetup:upgradeStep
+      title="Add the browser layer of the hybrid search hook"
+      description="Registers the layer the hook of collective.lancedb is registered for. Replaces no view."
+      profile="c2.search.reranker:without-layer"
+      source="1002"
+      destination="1003"
+      handler=".v1003.add_hook_layer"
+      />
+
   <!-- -*- extra stuff goes here -*- -->
 
 </configure>

@@ -523,6 +523,28 @@ class TestProfileWithoutLayer:
 
         assert IBrowserLayer not in registered_layers()
 
+    def test_the_hook_layer_is_installed(self):
+        """The layer of the search host's hook adds no view: the profile
+        without the search override has it too."""
+        from c2.search.reranker.interfaces import IHybridHookLayer
+        from plone.browserlayer.utils import registered_layers
+
+        assert IHybridHookLayer in registered_layers()
+
+    def test_the_hook_layer_does_not_replace_the_search_views(self):
+        from c2.search.reranker.interfaces import IHybridHookLayer
+        from zope.component import getMultiAdapter
+        from zope.interface import alsoProvides
+        from zope.publisher.browser import TestRequest
+
+        plain = TestRequest()
+        hooked = TestRequest()
+        alsoProvides(hooked, IHybridHookLayer)
+        for name in ("search", "ajax-search"):
+            assert type(getMultiAdapter((self.site, hooked), name=name)) is type(
+                getMultiAdapter((self.site, plain), name=name)
+            )
+
     def test_settings_and_controlpanel_are_installed(self):
         reg = self.site.portal_registry
         assert reg[PREFIX + "lance_rerank_enabled"] is False
@@ -533,7 +555,7 @@ class TestProfileWithoutLayer:
     def test_profile_version(self):
         setup = self.site.portal_setup
         assert setup.getLastVersionForProfile("c2.search.reranker:without-layer") == (
-            "1002",
+            "1003",
         )
         assert setup.getLastVersionForProfile("c2.search.reranker:default") == "unknown"
 

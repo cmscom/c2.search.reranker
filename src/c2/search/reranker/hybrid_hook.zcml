@@ -1,0 +1,37 @@
+<configure
+    xmlns="http://namespaces.zope.org/zope"
+    xmlns:browser="http://namespaces.zope.org/browser"
+    xmlns:zcml="http://namespaces.zope.org/zcml"
+    i18n_domain="c2.search.reranker"
+    >
+
+  <!--
+    The adapter for collective.lancedb's post-ranking hook of hybrid search,
+    and the page that shows its breakdown. Loaded only when the host has the
+    hook (hybrid_hook_compat raises ImportError otherwise).
+
+    The hook and the page are registered for the browser layer of the hook
+    (IHybridHookLayer), which both profiles install: only the sites that
+    chose this package get them. A site without it keeps any other hook it
+    has. Whether the hook reranks is the setting lance_rerank_enabled.
+  -->
+  <configure zcml:condition="installed c2.search.reranker.hybrid_hook_compat">
+
+    <adapter
+        factory=".hybrid_hook.hybrid_reranker"
+        provides="collective.lancedb.interfaces.IHybridReranker"
+        for="*
+             .interfaces.IHybridHookLayer"
+        />
+
+    <browser:page
+        name="hybrid-rerank-explain"
+        for="Products.CMFCore.interfaces.ISiteRoot"
+        class=".browser.hybrid_rerank_explain.HybridRerankExplainView"
+        permission="cmf.ManagePortal"
+        layer=".interfaces.IHybridHookLayer"
+        />
+
+  </configure>
+
+</configure>

@@ -20,6 +20,7 @@
   <include package=".controlpanels" />
   <include package=".serializers" />
   <include package=".services" />
+  <include file="hybrid_hook.zcml" />
 
   <!-- Load collective.vectorsearch if installed -->
   <include

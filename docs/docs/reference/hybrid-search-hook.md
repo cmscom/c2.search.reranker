@@ -159,6 +159,86 @@ if session is not None:
 | 7 | What one unit reorders does not depend on the page asked for, and `today` is a UTC day, so paging is consistent while data, settings and the day stay the same. |
 | 8 | The core imports no host. A host's glue is loaded only when the core is installed. |
 
+## Adapter for collective.lancedb
+
+This package registers the core as the post-ranking hook of
+[collective.lancedb](https://github.com/collective/collective.lancedb)'s hybrid
+search (`collective.lancedb.interfaces.IHybridReranker`). The registration
+(`hybrid_hook.zcml`) is loaded only when collective.lancedb has the hook and its
+candidates carry `fused_score`; with an older collective.lancedb, or without it,
+nothing is registered and the site starts as before.
+
+- **Where it applies.** The hook is a multi-adapter of the site and the request,
+  registered for any site and the browser layer of the hook,
+  `c2.search.reranker.interfaces.IHybridHookLayer`. Both profiles install that
+  layer; it adds no other view, so the `without-layer` profile keeps Plone's
+  search views. A site that installed neither profile does not have the layer:
+  this hook is not found there, and any other hook the site has (registered
+  for its own layer or for any request) is used as before.
+- **Choosing it.** On a site with this package, this hook is more specific than
+  a hook registered for any request, and is the one found. It reranks only
+  while `lance_rerank_enabled` is on. While it is off, its factory returns
+  `None`: collective.lancedb finds no hook and keeps the fused order (no less
+  specific hook is looked up). Two add-ons whose hooks are meant for the same
+  site cannot both apply: install one of them.
+- **What it reranks.** collective.lancedb calls the hook once per hybrid
+  ranking, with every hit of the fused ranking (up to 202), before the ranking
+  is cut to a page. One unit, channel `content`. Matches that collective.lancedb
+  adds after the fused ranking are not reranked.
+- **Values.** Each candidate becomes a core `Candidate`: `id` and `parent_uid`
+  are the uid, `base_score` is the candidate's `fused_score`, `base_rank` its
+  `fused_rank`, `portal_type` and `modified` come from the brain's metadata (an
+  unset or unreadable date means no decay). The adapter reads nothing but the
+  candidates it is given.
+- **Off.** While the setting is off, the adapter's factory returns `None`:
+  collective.lancedb finds no hook and keeps its order (rule 4).
+- **Upgrade.** A site that installed a profile before version 1003 gets the
+  layer from upgrade step 1003, registered for both profiles. Until it is run,
+  the hook and the check page are not found on that site.
+- **Failures.** One `Session` is made per ranking. Settings that are not usable
+  raise `InvalidSettings` from the factory; a failed computation (rule 5) makes
+  the hook raise. collective.lancedb then keeps the fused order, logs the error
+  type and counts it. `ConflictError` is raised on.
+- **Explain.** collective.lancedb's explain (`explain_site_search`, its public
+  Python API, beta) shows the place of each result in the fused ranking and
+  whether the hook was applied; it does not carry the core's score or details
+  (rules 3 and 6 are met by the check page below).
+
+### Check page
+
+`@@hybrid-rerank-explain` on the site root (**Manage portal**, on sites with
+the browser layer of the hook) runs a search through collective.lancedb's
+`explain_site_search` and shows, for each result,
+its place in the answer, its fused rank and score, its new rank and score, and
+the details (`DETAIL_KEYS`). The keyword matches after the fused ranking are
+not reranked; the first 20 of them are shown. The call explains the whole
+answer and is heavy, so the page is for managers, and it searches only when
+words are given.
+
+- The search is the one the site's search page makes for the words: Plone's
+  search view prepares the query (the words are prepared as for the search
+  page, the types that are not searched are left out, inactive content is not
+  shown), and collective.lancedb's `hybrid_query` marks it for the hybrid
+  ranking when the site's search mode is hybrid. It asks from the site root and
+  without the filters a visitor may choose (types, dates, a folder, a sort).
+  When the site's search is not hybrid, the search is answered by keywords and
+  the page shows no breakdown.
+- A search answered by keywords (a fallback) has no fused ranking: the page
+  says so and shows no breakdown. A search collective.lancedb cannot explain
+  (`NotExplained`, or any other error but a conflict) is shown as such, with
+  the error type only.
+- The values are for comparing: they change with the embedding model, the
+  tokenizer and the LanceDB version.
+- Called from a script, without a request, `explain_site_search` does not look
+  up the hook: the order is then the fused order, not the one users see.
+
+The page computes the breakdown again: it makes one session, uses it for the
+search (the hook takes the pinned session) and for the breakdown, with the same
+function the hook uses. The breakdown therefore has the settings and the day of
+the search. The page says so, and says when its order is not the order of the
+search: when the hook failed and the search kept the fused order, or when the
+content changed between the search and the breakdown.
+
 ## Profile without the search override
 
 The `default` profile installs a browser layer that replaces Plone's `@@search`,
@@ -166,7 +246,7 @@ The `default` profile installs a browser layer that replaces Plone's `@@search`,
 A site whose search host registers those names itself installs
 **c2.search.reranker: Install without the search override**
 (`c2.search.reranker:without-layer`) instead: the settings and the control
-panel, and no browser layer.
+panel, and the browser layer of the hook only (it replaces no view).
 
 Install one of the two profiles, not both. The `without-layer` profile starts at
 version 1002; the upgrade steps up to 1002 are registered for the `default`
@@ -176,9 +256,9 @@ profile only. Every later upgrade step is registered for both profiles.
 On a site with the `without-layer` profile, the **Add-ons** screen of Site
 Setup shows this add-on as not installed, with an **Install** button, because
 it looks at the `default` profile. Do not press it. It applies the `default`
-profile: the browser layer is installed, so `@@search` and `@search` are
-replaced, and the registry settings of this add-on are set back to their
-defaults (the type groups and values entered on the settings screen are lost).
+profile: the browser layer of the search override is installed, so `@@search`
+and `@search` are replaced, and the registry settings of this add-on are set
+back to their defaults (the type groups and values entered on the settings screen are lost).
 To upgrade such a site, run the upgrade steps of the `without-layer` profile
 (for example on the **Upgrades** tab of `portal_setup` in the ZMI).
 ```
